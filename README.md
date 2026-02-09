@@ -132,7 +132,7 @@ This simulates real production monitoring.
 https://open-meteo.com/
 2.Official Joke API
 https://official-joke-api.appspot.com/
-2.Dog CEO Random Dog API
+3.Dog CEO Random Dog API
 https://dog.ceo/dog-api/
 
 ### Purpose
