@@ -127,19 +127,30 @@ This simulates real production monitoring.
 
 ## External API Integration
 
-### API Used
-Open‑Meteo Weather API
+### API's Used
+1.Open‑Meteo Weather API
 https://open-meteo.com/
+2.Official Joke API
+https://official-joke-api.appspot.com/
+2.Dog CEO Random Dog API
+https://dog.ceo/dog-api/
 
 ### Purpose
-Provide real‑time weather data for a requested city.
+1.Provide real‑time weather data for a requested city.
+2.Provide dynamic text content so the bot can return a random joke to the user.
+3.Demonstrate media handling by sending an image retrieved from an external service.
 
 ### Endpoints Used
-1) Geocoding (City → Coordinates)
+1. Geocoding (City → Coordinates)
 https://geocoding-api.open-meteo.com/v1/search?name=<city>
-
-2) Current Weather
+   Current Weather
 https://api.open-meteo.com/v1/forecast?latitude=<lat>&longitude=<lon>&current_weather=true
+
+2.Random Joke:
+https://official-joke-api.appspot.com/random_joke
+
+3.Random Dog Image:
+https://dog.ceo/api/breeds/image/random
 
 ### HTTP Method
 GET request from AWS Lambda
@@ -166,6 +177,19 @@ Implemented protections:
 
 If API unavailable:
 “I couldn't reach the weather service right now. Please try again later.”
+
+
+### Why Multiple APIs Matter
+The bot integrates three different types of external services:
+• Structured data API (Weather)
+• Text content API (Joke)
+• Media API (Dog Image)
+
+This demonstrates the Lambda function can:
+• perform outbound HTTP requests
+• parse JSON responses
+• handle failures
+• and return both text and media to users.
 
 ---
 
