@@ -1,4 +1,7 @@
 resource "aws_lambda_function" "this" {
+  depends_on = [
+  aws_cloudwatch_log_group.lambda_logs
+]
   function_name = var.function_name
   role          = var.role_arn
   handler       = "handler.lambda_handler"

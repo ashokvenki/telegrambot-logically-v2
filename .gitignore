@@ -25,3 +25,10 @@ __pycache__/
 
 # Logs (if any added later)
 *.log
+
+# Lambda build
+package/
+*.zip
+__pycache__/
+*.pyc
+
