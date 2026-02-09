@@ -1,122 +1,110 @@
-# CloudBots – Telegram Bot Infrastructure on AWS (Terraform)
+# Logically -- Serverless Telegram Bot (AWS + Terraform)
 
-## Project Overview
+## Overview
 
-This project implements the backend infrastructure for a Telegram bot using **AWS** and **Terraform**.  
-The primary goal is not only to deploy a working bot, but to demonstrate **Infrastructure as Code best practices**, including:
+Logically is a fully serverless Telegram chatbot built using AWS Lambda
+and deployed with Terraform.\
+Users interact with the bot through Telegram, which sends messages to an
+API Gateway webhook. The webhook triggers a Lambda function that
+processes messages, stores data, and replies in real time.
 
-- Modular Terraform design
-- Remote Terraform state
-- Environment separation
-- IAM least-privilege design
-- Adaptation to AWS Academy constraints
-- Safe refactoring without data loss
+The goal of the project is to demonstrate real-world cloud architecture,
+Infrastructure‑as‑Code, least‑privilege security, persistence, and
+production observability.
 
-The project was developed incrementally and refactored based on a formal **gap analysis**, simulating how infrastructure evolves in real-world environments.
+------------------------------------------------------------------------
 
----
+## Architecture
 
-## High-Level Architecture
+**Flow of a message** 1. User sends a message in Telegram 2. Telegram
+sends an HTTPS request to API Gateway (webhook) 3. API Gateway invokes
+AWS Lambda 4. Lambda processes the message 5. Lambda reads/writes data
+to DynamoDB and S3 6. Lambda sends a response back to Telegram
 
-The Telegram bot backend is built using a serverless architecture:
+**AWS Services Used** - API Gateway → public HTTPS endpoint - Lambda →
+bot logic and responses - DynamoDB → persistent user notes/messages - S3
+→ file storage - IAM → security permissions - CloudWatch → logs,
+monitoring, and alarms
 
-### Components
+------------------------------------------------------------------------
 
-- **AWS Lambda** – Handles Telegram webhook requests
-- **Amazon API Gateway** – Public HTTPS webhook endpoint
-- **Amazon DynamoDB** – Persistent user data storage
-- **Amazon S3** – User-uploaded file storage
-- **AWS IAM** – Execution permissions via AWS Academy LabRole
-- **Terraform S3 Backend** – Remote state storage
+## Terraform Structure (Refactor)
 
----
+The infrastructure is modularized:
 
-## Why Serverless?
+modules/ - api_gateway → webhook endpoint - lambda → bot execution and
+logging - dynamodb → persistent database - s3 → file storage - iam →
+least‑privilege permissions
 
-- No server management
-- Scales automatically
-- Cost-efficient
-- Native webhook integration
+### Why modules?
 
----
+Before: all resources in one file (hard to maintain)\
+After: reusable, readable, and production‑style infrastructure.
 
-## Terraform Design Philosophy
+------------------------------------------------------------------------
 
-- Separation of concerns  
-- Reusability  
-- Minimal blast radius  
-- Safe state migration  
+## Security (IAM Hardening)
 
----
+We replaced broad permissions with **least privilege**.
 
-## Modular Terraform Structure
+Lambda is only allowed: - DynamoDB: GetItem, PutItem, Scan (only on the
+bot table) - S3: GetObject, PutObject (only on the bot bucket) -
+CloudWatch: write logs
 
-```
-modules/
-├── api_gateway/
-├── lambda/
-├── dynamodb/
-├── s3/
-└── iam/
-```
+This prevents unauthorized access to other AWS resources.
 
----
+------------------------------------------------------------------------
 
-## Environment Separation
+## Data Persistence
 
-Environment-specific configuration via variables:
-```hcl
-environment = "dev"
-```
+### DynamoDB
 
----
+Stores user data: - user_id - note_id - note text
 
-## Remote Terraform State
+This proves the bot remembers users between messages.
 
-- Bucket: cloudbots-terraform-state
-- Key: telegram-bot/terraform.tfstate
+### S3
 
-DynamoDB locking is omitted due to AWS Academy restrictions.
+Used to store uploaded files and retrieve them later.
 
----
-
-## IAM and AWS Academy Constraints
-
-- Least-privilege policies designed for Lambda
-- IAM role creation restricted in AWS Academy
-- Pre-existing LabRole is used
-
----
-
-## Tagging Strategy
-
-- Project = telegram-bot
-- Environment = dev
-- Owner = CloudBots
-
----
+------------------------------------------------------------------------
 
 ## Deployment
 
-```bash
-terraform init -reconfigure
+### Prerequisites
+
+-   AWS Lab credentials
+-   Terraform installed
+-   AWS CLI configured
+
+### Deploy
+
+``` bash
+terraform init
+terraform plan
 terraform apply
 ```
 
 ### Destroy
-```bash
+
+``` bash
 terraform destroy
 ```
 
----
+------------------------------------------------------------------------
 
-## Telegram Webhook
+## Webhook Setup
 
-```bash
-curl -X POST "https://api.telegram.org/bot<TOKEN>/setWebhook" -d "url=$(terraform output -raw api_gateway_webhook_url)"
+After deployment, set Telegram webhook:
+
+``` bash
+curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=<API_GATEWAY_URL>/webhook"
 ```
 
----
+Telegram will now send messages directly to AWS.
+
+------------------------------------------------------------------------
+
 ## Observability (CloudWatch Monitoring)
 
 Production systems must be monitored. We implemented full observability.
@@ -194,6 +182,9 @@ curl https://api.telegram.org/bot<TOKEN>/getWebhookInfo
 ```
 
 ------------------------------------------------------------------------
-## Summary
 
-This project demonstrates modular Terraform, remote state, IAM best practices, and safe refactoring under AWS Academy constraints.
+## Conclusion
+
+CloudBots is not just a chatbot --- it is a complete cloud system
+showing how real applications are deployed, secured, monitored, and
+maintained in AWS using modern DevOps practices.
