@@ -1,7 +1,7 @@
-# CloudBots — Serverless Telegram Bot (AWS + Terraform)
+# Logically — Serverless Telegram Bot (AWS + Terraform)
 
 ## Project Overview
-CloudBots is a fully serverless Telegram chatbot deployed on AWS using Infrastructure‑as‑Code (Terraform).
+Logically is a fully serverless Telegram chatbot deployed on AWS using Infrastructure‑as‑Code (Terraform).
 The bot allows users to store notes, upload files/photos, ask simple questions, and retrieve live weather information from an external web API.
 
 Key cloud concepts demonstrated:
@@ -125,7 +125,7 @@ This simulates real production monitoring.
 
 ---
 
-## External API Integration (REQUIRED SECTION)
+## External API Integration
 
 ### API Used
 Open‑Meteo Weather API
