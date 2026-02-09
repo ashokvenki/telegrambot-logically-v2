@@ -1,190 +1,206 @@
-# Logically -- Serverless Telegram Bot (AWS + Terraform)
+# CloudBots — Serverless Telegram Bot (AWS + Terraform)
 
-## Overview
+## Project Overview
+CloudBots is a fully serverless Telegram chatbot deployed on AWS using Infrastructure‑as‑Code (Terraform).
+The bot allows users to store notes, upload files/photos, ask simple questions, and retrieve live weather information from an external web API.
 
-Logically is a fully serverless Telegram chatbot built using AWS Lambda
-and deployed with Terraform.\
-Users interact with the bot through Telegram, which sends messages to an
-API Gateway webhook. The webhook triggers a Lambda function that
-processes messages, stores data, and replies in real time.
+Key cloud concepts demonstrated:
+- Event‑driven architecture
+- Persistent NoSQL storage
+- Object storage
+- Monitoring & alerting
+- External HTTP API integration
+- Automated deployment and teardown
 
-The goal of the project is to demonstrate real-world cloud architecture,
-Infrastructure‑as‑Code, least‑privilege security, persistence, and
-production observability.
+No EC2 or servers are used — the backend runs only when a user sends a Telegram message.
 
-------------------------------------------------------------------------
+---
 
-## Architecture
+## Architecture (High Level)
+User → Telegram → API Gateway (Webhook) → AWS Lambda → AWS Services
 
-**Flow of a message** 1. User sends a message in Telegram 2. Telegram
-sends an HTTPS request to API Gateway (webhook) 3. API Gateway invokes
-AWS Lambda 4. Lambda processes the message 5. Lambda reads/writes data
-to DynamoDB and S3 6. Lambda sends a response back to Telegram
+| AWS Service | Role |
+|---|---|
+API Gateway | Public HTTPS endpoint receiving Telegram webhook |
+Lambda | Bot logic and command handling |
+DynamoDB | Stores user notes |
+S3 | Stores uploaded files/photos |
+CloudWatch | Logging, monitoring, alarms |
+Terraform | Infrastructure provisioning |
 
-**AWS Services Used** - API Gateway → public HTTPS endpoint - Lambda →
-bot logic and responses - DynamoDB → persistent user notes/messages - S3
-→ file storage - IAM → security permissions - CloudWatch → logs,
-monitoring, and alarms
+Flow:
+1. User sends a Telegram message
+2. Telegram calls API Gateway webhook
+3. API Gateway invokes Lambda
+4. Lambda processes the command
+5. Lambda reads/writes DynamoDB or S3 or calls external API
+6. Lambda sends response back to Telegram
 
-------------------------------------------------------------------------
+---
 
-## Terraform Structure (Refactor)
+## Bot Features & Commands
+• hello / hi / hey — greeting  
+• help — show commands  
+• save <note> — save a personal note  
+• list — retrieve saved notes  
+• Upload photo/file — stored in S3  
+• solve 10+5 — simple math solving  
+• help me solve <equation> — guided solving  
+• weather <city> — live weather info (external API)  
+• crash — intentionally triggers monitoring alarm
 
-The infrastructure is modularized:
+---
 
-modules/ - api_gateway → webhook endpoint - lambda → bot execution and
-logging - dynamodb → persistent database - s3 → file storage - iam →
-least‑privilege permissions
-
-### Why modules?
-
-Before: all resources in one file (hard to maintain)\
-After: reusable, readable, and production‑style infrastructure.
-
-------------------------------------------------------------------------
-
-## Security (IAM Hardening)
-
-We replaced broad permissions with **least privilege**.
-
-Lambda is only allowed: - DynamoDB: GetItem, PutItem, Scan (only on the
-bot table) - S3: GetObject, PutObject (only on the bot bucket) -
-CloudWatch: write logs
-
-This prevents unauthorized access to other AWS resources.
-
-------------------------------------------------------------------------
-
-## Data Persistence
+## Data Storage
 
 ### DynamoDB
+Table: `telegram-user-notes`
 
-Stores user data: - user_id - note_id - note text
+Keys:
+- user_id (Partition Key)
+- note_id (Sort Key)
 
-This proves the bot remembers users between messages.
+Each user only sees their own notes.
 
 ### S3
+Bucket: `telegram-user-files-dev`
 
-Used to store uploaded files and retrieve them later.
+Files stored using:
+user_id/filename
 
-------------------------------------------------------------------------
+Prevents filename conflicts and organizes uploads per user.
+
+---
 
 ## Deployment
 
 ### Prerequisites
-
--   AWS Lab credentials
--   Terraform installed
--   AWS CLI configured
+• AWS Academy Learner Lab running  
+• AWS CLI configured (session credentials)  
+• Terraform installed
 
 ### Deploy
-
-``` bash
+```
 terraform init
-terraform plan
 terraform apply
 ```
 
-### Destroy
+Then set Telegram webhook:
+```
+https://api.telegram.org/bot<TOKEN>/setWebhook?url=<API_GATEWAY_URL>/webhook
+```
 
-``` bash
+### Destroy
+```
 terraform destroy
 ```
+Removes Lambda, API Gateway, DynamoDB, S3, CloudWatch.
 
-------------------------------------------------------------------------
+---
 
-## Webhook Setup
-
-After deployment, set Telegram webhook:
-
-``` bash
-curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=<API_GATEWAY_URL>/webhook"
-```
-
-Telegram will now send messages directly to AWS.
-
-------------------------------------------------------------------------
-
-## Observability (CloudWatch Monitoring)
-
-Production systems must be monitored. We implemented full observability.
+## Monitoring & Observability
 
 ### Structured Logging
+Every request logs:
+- timestamp
+- request_id
+- user_id
+- command
+- outcome (success/failure)
+- error message (if any)
 
-Every request logs a JSON entry:
+Log Group:
+/aws/lambda/telegram-bot
 
-Fields: - level (INFO/ERROR) - timestamp - request_id - user_id -
-command - outcome (success/failure) - error message - stack trace on
-failure
+Retention: 14 days
 
-This allows debugging real users.
+### Alerting
+CloudWatch Metric Filter:
+Pattern → "ERROR"
 
-### Log Management
+Alarm triggers when:
+≥ 1 error within 5 minutes
 
-Terraform creates:
+This simulates real production monitoring.
 
-    /aws/lambda/telegram-bot
+---
 
-Retention:
+## External API Integration (REQUIRED SECTION)
 
-    14 days
+### API Used
+Open‑Meteo Weather API
+https://open-meteo.com/
 
-Logs are automatically deleted afterward (best practice).
+### Purpose
+Provide real‑time weather data for a requested city.
 
-### Error Detection
+### Endpoints Used
+1) Geocoding (City → Coordinates)
+https://geocoding-api.open-meteo.com/v1/search?name=<city>
 
-A CloudWatch **metric filter** scans logs: Pattern:
+2) Current Weather
+https://api.open-meteo.com/v1/forecast?latitude=<lat>&longitude=<lon>&current_weather=true
 
-    ERROR
+### HTTP Method
+GET request from AWS Lambda
 
-### Alarm
+### Authentication
+No authentication required (public API).  
+Telegram token stored securely in Lambda environment variables (not hardcoded).
 
-CloudWatch Alarm triggers when:
+### Runtime Behavior
+1. User types: weather berlin
+2. Lambda queries geocoding API
+3. Retrieves coordinates
+4. Lambda queries weather API
+5. Parses JSON response
+6. Sends formatted weather to user
 
-    ≥ 1 error within 5 minutes
+### Failure Handling
+Implemented protections:
+• 5‑second request timeout  
+• try/except error handling  
+• user‑friendly fallback message  
+• error logged to CloudWatch  
+• alarm triggered on failures
 
-This simulates real production monitoring where developers are alerted
-if the system fails.
+If API unavailable:
+“I couldn't reach the weather service right now. Please try again later.”
 
-------------------------------------------------------------------------
+---
 
-## How to View Logs
+## Security
+• Secrets stored in environment variables  
+• No hardcoded tokens  
+• Least‑privilege IAM policies  
+• Tagged resources (Project, Owner, Environment)
 
-CLI:
+---
 
-``` bash
-aws logs tail /aws/lambda/telegram-bot --follow --region us-east-1
-```
+## Operability
+The system supports:
+• reproducible deployments
+• auto scaling (Lambda)
+• centralized logs
+• automated monitoring
+• full cleanup via terraform destroy
 
-AWS Console: CloudWatch → Log Groups → /aws/lambda/telegram-bot
+---
 
-------------------------------------------------------------------------
+## Limitations
+• Basic conversational intelligence (rule‑based only)
+• No authentication beyond Telegram user ID
+• Weather feature depends on external API availability
+• DynamoDB scan used (not optimized query)
+• No long‑term conversation memory
 
-## Why This Matters
+---
 
-This project demonstrates: - Serverless application design -
-Infrastructure as Code - Secure IAM practices - Persistent storage -
-Monitoring and alerting - Real production debugging workflow
-
-It is essentially a small‑scale production cloud application.
-
-------------------------------------------------------------------------
-
-## Troubleshooting
-
-Bot not replying: 1. Check webhook 2. Check Lambda logs 3. Look for
-ERROR entries 4. Verify API Gateway URL
-
-Webhook check:
-
-``` bash
-curl https://api.telegram.org/bot<TOKEN>/getWebhookInfo
-```
-
-------------------------------------------------------------------------
-
-## Conclusion
-
-CloudBots is not just a chatbot --- it is a complete cloud system
-showing how real applications are deployed, secured, monitored, and
-maintained in AWS using modern DevOps practices.
+## Future Improvements
+• Add AI/NLP chatbot responses
+• User preferences (units, favorite cities)
+• Scheduled notifications
+• Web dashboard interface
+• Replace DynamoDB scan with indexed queries
+• Multiple external APIs (news, quotes, translation)
+• Caching API responses to reduce latency
