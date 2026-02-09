@@ -7,6 +7,8 @@ import re
 import logging
 import traceback
 from datetime import datetime
+import requests
+import traceback
 
 # ---------------- LOGGING ----------------
 logger = logging.getLogger()
@@ -177,6 +179,19 @@ def handle_command(text, chat_id, user_id, first_name):
             send_message(chat_id, "\n".join(f"• {n}" for n in notes))
         return
 
+            # -------- WEATHER (External API Integration) --------
+    if cmd.startswith("weather"):
+        parts = cmd.split(" ", 1)
+
+        if len(parts) < 2:
+            send_message(chat_id, "Please tell me a city 🙂\nExample: weather Berlin")
+            return
+
+        city = parts[1]
+        weather_reply = get_weather(city)
+        send_message(chat_id, weather_reply)
+        return
+
     for key, answer in KNOWLEDGE.items():
         if key in cmd:
             send_message(chat_id, answer)
@@ -203,6 +218,44 @@ def handle_file(message, chat_id, user_id):
 
     s3.put_object(Bucket=BUCKET_NAME, Key=f"{user_id}/{file_name}", Body=file_data)
     send_message(chat_id, "File saved 😊")
+    
+# ---------------- Weather API ----------------
+def get_weather(city):
+    try:
+        # Step 1: Convert city to coordinates
+        geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={city}&count=1"
+        geo_res = requests.get(geo_url, timeout=5)
+        geo_data = geo_res.json()
+
+        if "results" not in geo_data:
+            return "I couldn't find that city 😕"
+
+        lat = geo_data["results"][0]["latitude"]
+        lon = geo_data["results"][0]["longitude"]
+        name = geo_data["results"][0]["name"]
+        country = geo_data["results"][0]["country"]
+
+        # Step 2: Fetch weather
+        weather_url = (
+            f"https://api.open-meteo.com/v1/forecast?"
+            f"latitude={lat}&longitude={lon}&current_weather=true"
+        )
+
+        weather_res = requests.get(weather_url, timeout=5)
+        weather_data = weather_res.json()
+
+        current = weather_data["current_weather"]
+
+        temp = current["temperature"]
+        wind = current["windspeed"]
+
+        return f"🌤 Weather in {name}, {country}\nTemperature: {temp}°C\nWind Speed: {wind} km/h"
+
+    except Exception as e:
+        print("ERROR weather_api:", str(e))
+        print(traceback.format_exc())
+        return "I couldn't reach the weather service right now. Try again later 🙏"
+
 
 # ---------------- LAMBDA ENTRY ----------------
 def lambda_handler(event, context):
