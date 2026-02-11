@@ -65,7 +65,28 @@ def send_message(chat_id, text):
     )
 
 def normalize(text):
-    return text.lower().strip().lstrip("/")
+    text = text.lower().strip()
+
+    # Remove Telegram slash command prefix
+    if text.startswith("/"):
+        text = text[1:]
+
+    return text
+
+def send_photo(chat_id, photo_url, caption=None):
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendPhoto"
+
+    data = {
+        "chat_id": chat_id,
+        "photo": photo_url
+    }
+
+    if caption:
+        data["caption"] = caption
+
+    requests.post(url, data=data, timeout=5)
+
+
 
 # ---------------- SOLVERS ----------------
 def solve_basic_math(expr):
@@ -117,7 +138,25 @@ def continue_guided(chat_id):
 
     return False
 
+
+
 # ---------------- COMMAND HANDLER ----------------
+def get_joke():
+    try:
+        r = requests.get("https://official-joke-api.appspot.com/random_joke", timeout=5)
+        joke = r.json()
+        return f"{joke['setup']}\n\n{joke['punchline']}"
+    except Exception:
+        return "I tried to tell a joke… but forgot it 😅"
+
+def get_dog():
+    try:
+        r = requests.get("https://dog.ceo/api/breeds/image/random", timeout=5)
+        return r.json()["message"]
+    except Exception:
+        return None
+
+
 def handle_command(text, chat_id, user_id, first_name):
     cmd = normalize(text)
 
@@ -139,7 +178,10 @@ def handle_command(text, chat_id, user_id, first_name):
             "• ask questions\n"
             "• Solve math: solve 12 + 8\n"
             "• Upload files/photos\n"
-            "• type crash to test monitoring 😄"
+            "• type crash to test monitoring 😄\n"
+            "• /joke — get a random joke\n"
+            "• /dog — receive a random dog photo"
+
         )
         return
 
@@ -178,6 +220,20 @@ def handle_command(text, chat_id, user_id, first_name):
         else:
             send_message(chat_id, "\n".join(f"• {n}" for n in notes))
         return
+
+    if cmd == "joke":
+        joke_text = get_joke()
+        send_message(chat_id, joke_text)
+        return
+
+    if cmd == "dog":
+        dog_url = get_dog()
+        if dog_url:
+            send_photo(chat_id, dog_url, "Here’s a random dog 🐶")
+        else:
+            send_message(chat_id, "Couldn't fetch a dog right now.")
+        return
+
 
             # -------- WEATHER (External API Integration) --------
     if cmd.startswith("weather"):
